@@ -267,6 +267,15 @@ Create a workflow file in your repository at `.github/workflows/deploy-to-elasti
 
 For complete, runnable workflows — including checkout, AWS credential configuration via OIDC, and per-platform packaging — see the [Beanstalk Standard examples](#examples): [python.yml](examples/standard/python.yml), [nodejs.yml](examples/standard/nodejs.yml), [corretto.yml](examples/standard/corretto.yml), [go.yml](examples/standard/go.yml), and [docker.yml](examples/standard/docker.yml). To use static credentials instead of OIDC, swap the `configure-aws-credentials` step's `role-to-assume` input for `aws-access-key-id`/`aws-secret-access-key`.
 
+> [!IMPORTANT]
+> By default, `actions/checkout` writes the job's GitHub token into `.git/config` (`persist-credentials: true`). The action never packages `.git` directories, or symlinks that resolve into them, but it cannot recognize git metadata that a workflow moves or copies elsewhere in the source directory. If no later step in the job needs to authenticate to GitHub with git, set `persist-credentials: false` so the token is never written to disk:
+>
+> ```yaml
+> - uses: actions/checkout@v4
+>   with:
+>     persist-credentials: false
+> ```
+
 ### Platform Configuration
 
 When **creating a new Beanstalk Standard environment**, you must provide **exactly one** of the following:
@@ -571,7 +580,7 @@ See [Platform Configuration](#platform-configuration) and [Beanstalk Cluster Env
 | `create-s3-bucket-if-not-exists` | Create S3 bucket if it doesn't exist | `true` |
 | `s3-bucket-name` | Custom S3 bucket name for deployment packages | `elasticbeanstalk-{region}-{accountId}` |
 | `exclude-patterns` | Comma-separated patterns to exclude from auto-created packages. Uses **gitignore pattern syntax** — a bare name like `node_modules` or `*.log` matches at any depth, `dir/` matches directories only, and `!pattern` re-includes. | None |
-| `symlinks` | How to handle symlinks in auto-created packages. `preserve` (default) records them as symlink entries; targets are recorded verbatim without validation, so links pointing outside the source tree will be broken on the instance. `follow` replaces in-tree symlinks with a copy of their target's contents, skipping links that resolve outside the source directory — layouts sharing one directory across many links can multiply package size, so watch the 500 MB limit. Symlinks match `exclude-patterns` as files, not directories — use `linked-dir`, not `linked-dir/`. | `preserve` |
+| `symlinks` | How to handle symlinks in auto-created packages. `preserve` (default) records them as symlink entries; targets are recorded verbatim without validation, so links pointing outside the source tree will be broken on the instance. `follow` replaces in-tree symlinks with a copy of their target's contents, skipping links that resolve outside the source directory or into `.git` — layouts sharing one directory across many links can multiply package size, so watch the 500 MB limit. Symlinks match `exclude-patterns` as files, not directories — use `linked-dir`, not `linked-dir/`. | `preserve` |
 | `source-directory` | Directory to package for deployment, useful in mono-repos. Ignored (with a warning) when `image-uri` is set | Workspace root |
 | `cname-prefix` | CNAME prefix for the environment URL (4–63 alphanumeric characters or hyphens). Only used when creating a new environment | AWS auto-assigns |
 | `mask-resource-identifiers` | Mask infrastructure identifiers in the action log as `***`: account ID, S3 bucket name, application and environment names, version label, environment URL and ID, and container image URIs. Also suppresses the Elastic Beanstalk event stream (which names resources the service creates, such as security groups, load balancers, and instances) and strips AWS resource IDs (instance, security group, subnet, VPC, ENI IDs, ARNs, IP addresses, environment IDs, ECR image references) from failure messages. Masking is job-wide and matches substrings, so it also applies to later steps in the job, and a short value such as an environment named `prod` will also hide that text inside other words (`production` becomes `***uction`). The action logs a warning when a value it masks is shorter than 8 characters. A version label equal to the commit SHA (the default when `version-label` is unset) is never masked. Action outputs are always set and readable by later steps in the same job, but GitHub does not forward masked values as job-level outputs to other jobs | `false` |

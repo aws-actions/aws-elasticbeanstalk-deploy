@@ -135,6 +135,14 @@ function walkTree(
         continue;
       }
 
+      // The .git name check above only sees the link's own name, so also
+      // reject links that resolve into git metadata (e.g. cfg -> .git/config).
+      // Case-insensitive to cover case-insensitive filesystems.
+      if (realPath.slice(rootReal.length + 1).split(path.sep).some((s) => s.toLowerCase() === '.git')) {
+        core.info(`Skipping symlink into git metadata: ${relativePath} -> ${realPath}`);
+        continue;
+      }
+
       let stats: fs.Stats;
       try {
         stats = fs.statSync(realPath);
