@@ -157,6 +157,63 @@ jobs:
           fi
           set -x
 
+      # Exercises the Action's own packaging (no deployment-package-path) with symlinks: follow
+      # on a fixture whose links resolve into git metadata. The fixture's .git/config holds a
+      # synthetic marker, never the checkout's real .git/config, so no credential can ship.
+      - name: Create git-metadata symlink fixture
+        shell: bash
+        run: |
+          F="$RUNNER_TEMP/gitlink-fixture"
+          mkdir -p "$F/.git" "$F/src"
+          cp integ-test/application.py "$F/"
+          echo 'value = 1' > "$F/src/util.py"
+          printf '[http]\n\textraheader = INTEG_GITLINK_MARKER\n' > "$F/.git/config"
+          ln -s .git/config "$F/cfglink"
+          ln -s .git "$F/gitlink"
+          ln -s src "$F/srclink"   # control: an ordinary in-tree link must still be followed
+          echo "FIXTURE_DIR=$F" >> "$GITHUB_ENV"
+
+      - name: Deploy - Auto-package with symlinks follow
+        id: deploy-gitlink
+        timeout-minutes: 20
+        uses: ./
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          application-name: ${{ env.APP_NAME }}
+          environment-name: ${{ env.ENV_NAME }}
+          version-label: gitlink-${{ github.run_id }}
+          source-directory: ${{ env.FIXTURE_DIR }}
+          symlinks: follow
+          mask-resource-identifiers: 'true'
+
+      - name: Verify package excludes git metadata
+        shell: bash
+        env:
+          ZIP: deploy-gitlink-${{ github.run_id }}.zip
+        run: |
+          set +x
+          if [ ! -f "$ZIP" ]; then
+            echo "::error::Expected the Action to write $ZIP"
+            exit 1
+          fi
+          ENTRIES=$(unzip -Z1 "$ZIP")
+          echo "Package entries:"; echo "$ENTRIES" | sed 's/^/  /'
+          FAIL=0
+          for bad in cfglink gitlink; do
+            if echo "$ENTRIES" | grep -Eq "^${bad}(/|$)"; then
+              echo "::error::$bad (a link into .git) was packaged"; FAIL=1
+            fi
+          done
+          if unzip -p "$ZIP" | grep -q INTEG_GITLINK_MARKER; then
+            echo "::error::git metadata content was packaged"; FAIL=1
+          fi
+          for want in application.py src/util.py srclink/util.py; do
+            if ! echo "$ENTRIES" | grep -qx "$want"; then
+              echo "::error::Expected $want in the package"; FAIL=1
+            fi
+          done
+          exit $FAIL
+
       - name: Cleanup
         if: always() # Ensures cleanup runs even if tests fail
         shell: bash
