@@ -157,6 +157,76 @@ jobs:
           fi
           set -x
 
+      # Exercises the Action's own packaging (no deployment-package-path) with symlinks: follow
+      # on a fixture with git metadata (top-level .git dir, nested submodule-style .git dir, a .GIT dir and
+      # .git file) and links that resolve into it. Every .git holds a synthetic marker, never the
+      # checkout's real .git/config, so no credential can ship.
+      - name: Create git-metadata fixture
+        shell: bash
+        run: |
+          F="$RUNNER_TEMP/gitlink-fixture"
+          MARKER='[http]\n\textraheader = INTEG_GITLINK_MARKER\n'
+          mkdir -p "$F/.git" "$F/src" "$F/vendor/libA/.git" "$F/vendor/libB" "$F/vendor/libC/.GIT"
+          cp integ-test/application.py "$F/"
+          echo 'value = 1' > "$F/src/util.py"
+          printf "$MARKER" > "$F/.git/config"
+          echo 'ref: refs/heads/main' > "$F/.git/HEAD"
+          printf "$MARKER" > "$F/vendor/libA/.git/config"
+          echo 'value = 2' > "$F/vendor/libA/a.py"
+          echo 'gitdir: INTEG_GITLINK_MARKER' > "$F/vendor/libB/.git"
+          echo 'value = 3' > "$F/vendor/libB/b.py"
+          printf "$MARKER" > "$F/vendor/libC/.GIT/config"   # case variant of .git
+          echo 'value = 4' > "$F/vendor/libC/c.py"
+          ln -s .git/config "$F/cfglink"
+          ln -s .git "$F/gitlink"
+          ln -s src "$F/srclink"   # control: an ordinary in-tree link must still be followed
+          echo "FIXTURE_DIR=$F" >> "$GITHUB_ENV"
+
+      - name: Deploy - Auto-package with symlinks follow
+        id: deploy-gitlink
+        timeout-minutes: 20
+        uses: ./
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          application-name: ${{ env.APP_NAME }}
+          environment-name: ${{ env.ENV_NAME }}
+          version-label: gitlink-${{ github.run_id }}
+          source-directory: ${{ env.FIXTURE_DIR }}
+          symlinks: follow
+          mask-resource-identifiers: 'true'
+
+      - name: Verify package excludes git metadata
+        shell: bash
+        env:
+          ZIP: deploy-gitlink-${{ github.run_id }}.zip
+        run: |
+          set +x
+          if [ ! -f "$ZIP" ]; then
+            echo "::error::Expected the Action to write $ZIP"
+            exit 1
+          fi
+          ENTRIES=$(unzip -Z1 "$ZIP")
+          echo "Package entries:"; echo "$ENTRIES" | sed 's/^/  /'
+          FAIL=0
+          if grep -E -i -q '(^|/)\.git(/|$)' <<<"$ENTRIES"; then   # -i: .git, .GIT, .Git
+            echo "::error::a .git directory or file was packaged"; FAIL=1
+          fi
+          for bad in cfglink gitlink; do
+            if grep -E -q "^${bad}(/|$)" <<<"$ENTRIES"; then
+              echo "::error::$bad (a link into .git) was packaged"; FAIL=1
+            fi
+          done
+          # No -q here: in a pipe under pipefail, grep -q exiting early SIGPIPEs unzip and reads as "not found".
+          if unzip -p "$ZIP" | grep INTEG_GITLINK_MARKER >/dev/null; then
+            echo "::error::git metadata content was packaged"; FAIL=1
+          fi
+          for want in application.py src/util.py srclink/util.py vendor/libA/a.py vendor/libB/b.py vendor/libC/c.py; do
+            if ! grep -q -x "$want" <<<"$ENTRIES"; then
+              echo "::error::Expected $want in the package"; FAIL=1
+            fi
+          done
+          exit $FAIL
+
       - name: Cleanup
         if: always() # Ensures cleanup runs even if tests fail
         shell: bash

@@ -2307,6 +2307,86 @@ describe('Main Functions', () => {
       const files = collectFiles('/project', 'deploy.zip');
       expect(files).toEqual(['vendor/libA/a.js', 'vendor/libB/b.js', 'app.js']);
     });
+
+    it('should skip .git entries regardless of case', () => {
+      mockedFs.readdirSync.mockImplementation((dir: any) => {
+        if (String(dir) === '/project') {
+          return [makeDirent('.GIT', { isDir: true }), makeDirent('lib', { isDir: true }), makeDirent('app.js')] as any;
+        }
+        if (String(dir) === '/project/.GIT') {
+          return [makeDirent('config')] as any;
+        }
+        if (String(dir) === '/project/lib') {
+          return [makeDirent('.Git'), makeDirent('.github', { isDir: true }), makeDirent('a.js')] as any;
+        }
+        if (String(dir) === '/project/lib/.github') {
+          return [makeDirent('ci.yml')] as any;
+        }
+        return [] as any;
+      });
+
+      const files = collectFiles('/project', 'deploy.zip');
+      expect(files).toEqual(['lib/.github/ci.yml', 'lib/a.js', 'app.js']);
+      expect(mockedFs.readdirSync).not.toHaveBeenCalledWith('/project/.GIT', expect.anything());
+    });
+
+    it('should skip symlinks that resolve into git metadata when symlinks="follow"', () => {
+      mockedFs.readdirSync.mockImplementation((dir: any) => {
+        if (String(dir) === '/project') {
+          return [
+            makeDirent('cfglink', { isSymlink: true }),
+            makeDirent('gitlink', { isSymlink: true }),
+            makeDirent('upperlink', { isSymlink: true }),
+            makeDirent('sublink', { isSymlink: true }),
+            makeDirent('lib', { isSymlink: true }),
+            makeDirent('app.js'),
+          ] as any;
+        }
+        if (String(dir) === '/project/shared') {
+          return [makeDirent('util.js')] as any;
+        }
+        return [] as any;
+      });
+      mockedFs.realpathSync.mockImplementation((p: any) => {
+        const targets: Record<string, string> = {
+          '/project/cfglink': '/project/.git/config',
+          '/project/gitlink': '/project/.git',
+          '/project/upperlink': '/project/.GIT/config',
+          '/project/sublink': '/project/vendor/libB/.git/config',
+          '/project/lib': '/project/shared',
+        };
+        return (targets[String(p)] ?? p) as any;
+      });
+      mockedFs.statSync.mockImplementation((p: any) => {
+        const isDir = String(p) === '/project/shared';
+        return { isDirectory: () => isDir, isFile: () => !isDir } as any;
+      });
+
+      const entries = collectEntries('/project', 'deploy.zip', undefined, 'follow');
+      expect(entries).toEqual([
+        { kind: 'file', relativePath: 'lib/util.js', sourcePath: '/project/shared/util.js' },
+        { kind: 'file', relativePath: 'app.js', sourcePath: '/project/app.js' },
+      ]);
+      expect(mockedFs.readdirSync).not.toHaveBeenCalledWith('/project/.git', expect.anything());
+    });
+
+    it('should keep symlinks whose target only resembles .git when symlinks="follow"', () => {
+      mockedFs.readdirSync.mockImplementation((dir: any) => {
+        if (String(dir) === '/project') {
+          return [makeDirent('link', { isSymlink: true })] as any;
+        }
+        return [] as any;
+      });
+      mockedFs.realpathSync.mockImplementation((p: any) =>
+        (String(p) === '/project/link' ? '/project/.github/notes.git' : p) as any
+      );
+      mockedFs.statSync.mockReturnValue({ isDirectory: () => false, isFile: () => true } as any);
+
+      const entries = collectEntries('/project', 'deploy.zip', undefined, 'follow');
+      expect(entries).toEqual([
+        { kind: 'file', relativePath: 'link', sourcePath: '/project/.github/notes.git' },
+      ]);
+    });
   });
 
   describe('createZipFile with ignore filtering', () => {
