@@ -216,7 +216,7 @@ jobs:
               echo "::error::$bad (a link into .git) was packaged"; FAIL=1
             fi
           done
-          # Not grep -q: under pipefail an early grep exit fails unzip and reads as "not found".
+          # No -q here: in a pipe under pipefail, grep -q exiting early SIGPIPEs unzip and reads as "not found".
           if unzip -p "$ZIP" | grep INTEG_GITLINK_MARKER >/dev/null; then
             echo "::error::git metadata content was packaged"; FAIL=1
           fi
