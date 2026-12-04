@@ -208,11 +208,11 @@ jobs:
           ENTRIES=$(unzip -Z1 "$ZIP")
           echo "Package entries:"; echo "$ENTRIES" | sed 's/^/  /'
           FAIL=0
-          if echo "$ENTRIES" | grep -Eiq '(^|/)\.git(/|$)'; then
+          if grep -E -i -q '(^|/)\.git(/|$)' <<<"$ENTRIES"; then   # -i: .git, .GIT, .Git
             echo "::error::a .git directory or file was packaged"; FAIL=1
           fi
           for bad in cfglink gitlink; do
-            if echo "$ENTRIES" | grep -Eq "^${bad}(/|$)"; then
+            if grep -E -q "^${bad}(/|$)" <<<"$ENTRIES"; then
               echo "::error::$bad (a link into .git) was packaged"; FAIL=1
             fi
           done
@@ -221,7 +221,7 @@ jobs:
             echo "::error::git metadata content was packaged"; FAIL=1
           fi
           for want in application.py src/util.py srclink/util.py vendor/libA/a.py vendor/libB/b.py vendor/libC/c.py; do
-            if ! echo "$ENTRIES" | grep -qx "$want"; then
+            if ! grep -q -x "$want" <<<"$ENTRIES"; then
               echo "::error::Expected $want in the package"; FAIL=1
             fi
           done
