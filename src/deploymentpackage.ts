@@ -104,7 +104,8 @@ function walkTree(
     // Never ship VCS metadata: .git/config can hold credentials (e.g. a token
     // persisted by actions/checkout). Matched by name at every depth so nested
     // submodule .git dirs/files are skipped too, regardless of ignore rules.
-    if (entry.name === '.git') continue;
+    // Case-insensitive to cover case-insensitive filesystems.
+    if (entry.name.toLowerCase() === '.git') continue;
 
     if (entry.isSymbolicLink()) {
       if (ig && ig.ignores(relativePath)) continue;
@@ -136,8 +137,8 @@ function walkTree(
       }
 
       // The .git name check above only sees the link's own name, so also
-      // reject links that resolve into git metadata (e.g. cfg -> .git/config).
-      // Case-insensitive to cover case-insensitive filesystems.
+      // reject links that resolve into git metadata (e.g. cfg -> .git/config),
+      // case-insensitively as above.
       if (realPath.slice(rootReal.length + 1).split(path.sep).some((s) => s.toLowerCase() === '.git')) {
         core.info(`Skipping symlink into git metadata: ${relativePath} -> ${realPath}`);
         continue;

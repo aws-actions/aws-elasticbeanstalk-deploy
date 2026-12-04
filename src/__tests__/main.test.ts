@@ -2308,6 +2308,28 @@ describe('Main Functions', () => {
       expect(files).toEqual(['vendor/libA/a.js', 'vendor/libB/b.js', 'app.js']);
     });
 
+    it('should skip .git entries regardless of case', () => {
+      mockedFs.readdirSync.mockImplementation((dir: any) => {
+        if (String(dir) === '/project') {
+          return [makeDirent('.GIT', { isDir: true }), makeDirent('lib', { isDir: true }), makeDirent('app.js')] as any;
+        }
+        if (String(dir) === '/project/.GIT') {
+          return [makeDirent('config')] as any;
+        }
+        if (String(dir) === '/project/lib') {
+          return [makeDirent('.Git'), makeDirent('.github', { isDir: true }), makeDirent('a.js')] as any;
+        }
+        if (String(dir) === '/project/lib/.github') {
+          return [makeDirent('ci.yml')] as any;
+        }
+        return [] as any;
+      });
+
+      const files = collectFiles('/project', 'deploy.zip');
+      expect(files).toEqual(['lib/.github/ci.yml', 'lib/a.js', 'app.js']);
+      expect(mockedFs.readdirSync).not.toHaveBeenCalledWith('/project/.GIT', expect.anything());
+    });
+
     it('should skip symlinks that resolve into git metadata when symlinks="follow"', () => {
       mockedFs.readdirSync.mockImplementation((dir: any) => {
         if (String(dir) === '/project') {

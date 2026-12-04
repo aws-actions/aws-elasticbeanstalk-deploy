@@ -158,7 +158,7 @@ jobs:
           set -x
 
       # Exercises the Action's own packaging (no deployment-package-path) with symlinks: follow
-      # on a fixture with git metadata (top-level .git dir, nested submodule-style .git dir and
+      # on a fixture with git metadata (top-level .git dir, nested submodule-style .git dir, a .GIT dir and
       # .git file) and links that resolve into it. Every .git holds a synthetic marker, never the
       # checkout's real .git/config, so no credential can ship.
       - name: Create git-metadata fixture
@@ -166,7 +166,7 @@ jobs:
         run: |
           F="$RUNNER_TEMP/gitlink-fixture"
           MARKER='[http]\n\textraheader = INTEG_GITLINK_MARKER\n'
-          mkdir -p "$F/.git" "$F/src" "$F/vendor/libA/.git" "$F/vendor/libB"
+          mkdir -p "$F/.git" "$F/src" "$F/vendor/libA/.git" "$F/vendor/libB" "$F/vendor/libC/.GIT"
           cp integ-test/application.py "$F/"
           echo 'value = 1' > "$F/src/util.py"
           printf "$MARKER" > "$F/.git/config"
@@ -175,6 +175,8 @@ jobs:
           echo 'value = 2' > "$F/vendor/libA/a.py"
           echo 'gitdir: INTEG_GITLINK_MARKER' > "$F/vendor/libB/.git"
           echo 'value = 3' > "$F/vendor/libB/b.py"
+          printf "$MARKER" > "$F/vendor/libC/.GIT/config"   # case variant of .git
+          echo 'value = 4' > "$F/vendor/libC/c.py"
           ln -s .git/config "$F/cfglink"
           ln -s .git "$F/gitlink"
           ln -s src "$F/srclink"   # control: an ordinary in-tree link must still be followed
@@ -206,7 +208,7 @@ jobs:
           ENTRIES=$(unzip -Z1 "$ZIP")
           echo "Package entries:"; echo "$ENTRIES" | sed 's/^/  /'
           FAIL=0
-          if echo "$ENTRIES" | grep -Eq '(^|/)\.git(/|$)'; then
+          if echo "$ENTRIES" | grep -Eiq '(^|/)\.git(/|$)'; then
             echo "::error::a .git directory or file was packaged"; FAIL=1
           fi
           for bad in cfglink gitlink; do
@@ -214,10 +216,11 @@ jobs:
               echo "::error::$bad (a link into .git) was packaged"; FAIL=1
             fi
           done
-          if unzip -p "$ZIP" | grep -q INTEG_GITLINK_MARKER; then
+          # Not grep -q: under pipefail an early grep exit fails unzip and reads as "not found".
+          if unzip -p "$ZIP" | grep INTEG_GITLINK_MARKER >/dev/null; then
             echo "::error::git metadata content was packaged"; FAIL=1
           fi
-          for want in application.py src/util.py srclink/util.py vendor/libA/a.py vendor/libB/b.py; do
+          for want in application.py src/util.py srclink/util.py vendor/libA/a.py vendor/libB/b.py vendor/libC/c.py; do
             if ! echo "$ENTRIES" | grep -qx "$want"; then
               echo "::error::Expected $want in the package"; FAIL=1
             fi
