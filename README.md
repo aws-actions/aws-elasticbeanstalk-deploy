@@ -268,7 +268,7 @@ Create a workflow file in your repository at `.github/workflows/deploy-to-elasti
 For complete, runnable workflows — including checkout, AWS credential configuration via OIDC, and per-platform packaging — see the [Beanstalk Standard examples](#examples): [python.yml](examples/standard/python.yml), [nodejs.yml](examples/standard/nodejs.yml), [corretto.yml](examples/standard/corretto.yml), [go.yml](examples/standard/go.yml), and [docker.yml](examples/standard/docker.yml). To use static credentials instead of OIDC, swap the `configure-aws-credentials` step's `role-to-assume` input for `aws-access-key-id`/`aws-secret-access-key`.
 
 > [!IMPORTANT]
-> By default, `actions/checkout` writes the job's GitHub token into `.git/config` (`persist-credentials: true`). The action never packages `.git` directories, or symlinks that resolve into them, but it cannot recognize git metadata that a workflow moves or copies elsewhere in the source directory. If no later step in the job needs to authenticate to GitHub with git, set `persist-credentials: false` so the token is never written to disk:
+> With the default `persist-credentials: true`, `actions/checkout` v4 and v5 write the job's GitHub token into `.git/config`; v6 keeps it in a file under `$RUNNER_TEMP`. The action never packages `.git` directories, or symlinks that resolve into them, but it cannot recognize git metadata that a workflow moves or copies elsewhere in the source directory. If no later step in the job needs to authenticate to GitHub with git, set `persist-credentials: false` so checkout removes the token when its step finishes:
 >
 > ```yaml
 > - uses: actions/checkout@v4
