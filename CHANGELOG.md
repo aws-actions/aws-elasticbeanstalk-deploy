@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+### <a name="1.1.4" href="https://github.com/aws-actions/aws-elasticbeanstalk-deploy/tree/v1.1.4">1.1.4</a>
+
+#### Bug fixes
+
+* With `symlinks: follow`, a symlink that resolves into git metadata (for example `cfg -> .git/config`, or a link to `.git` itself) is no longer packaged. The 1.1.3 exclusion matched entry names only, so such a link shipped its target's contents under the link's name, including any token `actions/checkout` persisted in `.git/config`. Skipped links are logged as `Skipping symlink into git metadata`. Other in-tree links are still followed.
+
+#### Behavior changes
+
+* `.git` directories and files are now matched case-insensitively at every depth, so `.GIT` and `.Git` are excluded too. On case-sensitive filesystems, a directory or file whose name is a case variant of `.git` is no longer packaged.
+
+#### Documentation
+
+* README: checkout v4 and v5 persist the job's token in `.git/config` by default; v6 keeps it under `$RUNNER_TEMP`. The action cannot recognize git metadata that a workflow moves or copies elsewhere in the source directory, so set `persist-credentials: false` on `actions/checkout` when no later step needs git authentication.
+
+### <a name="1.1.3" href="https://github.com/aws-actions/aws-elasticbeanstalk-deploy/tree/v1.1.3">1.1.3</a>
+
+#### Bug fixes
+
+* Auto-created packages no longer include `.git` directories or files, at any depth and regardless of `.ebignore`, `.gitignore` or `exclude-patterns`. Previously the workspace's `.git` directory was packaged, including `.git/config`, where `actions/checkout` persists the job's token by default, and it reached the S3 source bundle and the instance. Nested submodule `.git` directories and files are skipped too. Packages passed with `deployment-package-path` are uploaded as-is.
+
 ### <a name="1.1.2" href="https://github.com/aws-actions/aws-elasticbeanstalk-deploy/tree/v1.1.2">1.1.2</a>
 
 #### Bug fixes
